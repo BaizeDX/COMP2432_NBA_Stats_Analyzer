@@ -1,0 +1,245 @@
+#!/bin/bash
+
+PLAYER_NAME="$1"
+shift
+DATA=("$@")
+
+# Advanced level:
+MATCHING_PLAYERS=$(grep -i "$PLAYER_NAME" nba*.txt | grep -v "DNP\|Coach\|TOTALS\|PLAYER" | while IFS=: read -r filename line; do
+    echo "$line" | awk '{
+        min_idx = 0
+        for(i=1;i<=NF;i++) {
+            if($i ~ /^[0-9]+:[0-9]+$/ || $i ~ /^[0-9]{4}$/) {
+                min_idx = i
+                break
+            }
+        }
+        if (min_idx == 0) next
+        
+        end_idx = min_idx - 1
+        
+#locate the position of name
+        if (end_idx < 1) {
+            print $1
+            next
+        }
+        
+        if ($(end_idx) ~ /^[A-Z][A-Z]?$/) {
+            end_idx--
+        }
+        
+        if (end_idx < 1) {
+            print $1
+            next
+        }
+        
+        name = ""
+        for(j=1;j<=end_idx;j++) {
+            if (j == 1) 
+                name = $j
+            else 
+                name = name " " $j
+        }
+        print name
+    }'
+done | sort -u)
+
+#Counting the matched players
+MATCH_COUNT=$(echo "$MATCHING_PLAYERS" | wc -l)
+
+#traverse all the matched players
+FIRST_PLAYER=1
+echo "$MATCHING_PLAYERS" | while read current_player; do
+    [ -z "$current_player" ] && continue
+    
+#add player name as title if more than one player matched
+    if [ $MATCH_COUNT -gt 1 ]; then
+        if [ $FIRST_PLAYER -eq 0 ]; then
+            echo ""
+        fi
+        echo "=== $current_player ==="
+        FIRST_PLAYER=0
+    fi
+
+    counter=0
+    FGM_total=0
+    FGA_total=0
+    TPM_total=0
+    TPA_total=0
+    FTM_total=0
+    FTA_total=0
+    MIN_total_seconds=0
+    declare -A sum
+
+    stat_keys=("MIN" "FGM" "FGA" "3PM" "3PA" "FTM" "FTA" "OREB" "REB" 
+               "AST" "STL" "BLK" "TO" "PF" "PTS" "+/-")
+    for key in "${stat_keys[@]}"; do
+        sum["$key"]=0
+    done
+
+    for cur_file in nba*; do
+        [ ! -f "$cur_file" ] && continue
+
+        PLAYER_LINE=$(grep -i "$current_player" "$cur_file" | head -1)
+
+        if [ -n "$PLAYER_LINE" ]; then
+            #Dynamically search for the position of the MIN
+            min_pos=$(echo "$PLAYER_LINE" | awk '{
+                for(i=1;i<=NF;i++) {
+                    if($i ~ /^[0-9]+:[0-9]+$/ || $i ~ /^[0-9]{4}$/) {
+                        print i
+                        exit
+                    }
+                }
+            }')
+            
+            if [ -z "$min_pos" ]; then
+                continue
+            fi
+            
+            MIN=$(echo "$PLAYER_LINE" | awk -v pos=$min_pos '{print $pos}' 2>/dev/null)
+            FGM=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+1)) '{print $pos}' 2>/dev/null)
+            FGA=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+2)) '{print $pos}' 2>/dev/null)
+            TPM=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+4)) '{print $pos}' 2>/dev/null)
+            TPA=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+5)) '{print $pos}' 2>/dev/null)
+            FTM=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+7)) '{print $pos}' 2>/dev/null)
+            FTA=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+8)) '{print $pos}' 2>/dev/null)
+            OREB=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+10)) '{print $pos}' 2>/dev/null)
+            DREB=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+11)) '{print $pos}' 2>/dev/null)
+            REB=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+12)) '{print $pos}' 2>/dev/null)
+            AST=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+13)) '{print $pos}' 2>/dev/null)
+            STL=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+14)) '{print $pos}' 2>/dev/null)
+            BLK=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+15)) '{print $pos}' 2>/dev/null)
+            TO=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+16)) '{print $pos}' 2>/dev/null)
+            PF=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+17)) '{print $pos}' 2>/dev/null)
+            PTS=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+18)) '{print $pos}' 2>/dev/null)
+            P_M=$(echo "$PLAYER_LINE" | awk -v pos=$((min_pos+19)) '{print $pos}' 2>/dev/null)
+
+            if ! [[ "$FGM" =~ ^[0-9]+$ ]] || ! [[ "$FGA" =~ ^[0-9]+$ ]]; then
+                continue
+            fi
+
+	   #if [ -n "$PLAYER_LINE" ]; then
+           # MIN=$(echo "$PLAYER_LINE" | awk '{print $(NF-19)}' 2>/dev/null)
+           # FGM=$(echo "$PLAYER_LINE" | awk '{print $(NF-18)}' 2>/dev/null)
+           # FGA=$(echo "$PLAYER_LINE" | awk '{print $(NF-17)}' 2>/dev/null)
+           # TPM=$(echo "$PLAYER_LINE" | awk '{print $(NF-15)}' 2>/dev/null)
+           # TPA=$(echo "$PLAYER_LINE" | awk '{print $(NF-14)}' 2>/dev/null)
+           # FTM=$(echo "$PLAYER_LINE" | awk '{print $(NF-12)}' 2>/dev/null)
+           # FTA=$(echo "$PLAYER_LINE" | awk '{print $(NF-11)}' 2>/dev/null)
+           # OREB=$(echo "$PLAYER_LINE" | awk '{print $(NF-9)}' 2>/dev/null)
+           # DREB=$(echo "$PLAYER_LINE" | awk '{print $(NF-8)}' 2>/dev/null)
+           # REB=$(echo "$PLAYER_LINE" | awk '{print $(NF-7)}' 2>/dev/null)
+           # AST=$(echo "$PLAYER_LINE" | awk '{print $(NF-6)}' 2>/dev/null)
+           # STL=$(echo "$PLAYER_LINE" | awk '{print $(NF-5)}' 2>/dev/null)
+           # BLK=$(echo "$PLAYER_LINE" | awk '{print $(NF-4)}' 2>/dev/null)
+           # TO=$(echo "$PLAYER_LINE" | awk '{print $(NF-3)}' 2>/dev/null)
+           # PF=$(echo "$PLAYER_LINE" | awk '{print $(NF-2)}' 2>/dev/null)
+           # PTS=$(echo "$PLAYER_LINE" | awk '{print $(NF-1)}' 2>/dev/null)
+           # P_M=$(echo "$PLAYER_LINE" | awk '{print $NF}' 2>/dev/null)
+
+           # if ! [[ "$FGM" =~ ^[0-9]+$ ]] || ! [[ "$FGA" =~ ^[0-9]+$ ]]; then
+           #     continue
+           # fi
+
+
+            counter=$((counter+1))
+
+            #Type1:MM:SS
+            if [[ "$MIN" =~ ^([0-9]+):([0-9]+)$ ]]; then
+                minutes=${BASH_REMATCH[1]}
+                seconds=${BASH_REMATCH[2]}
+                minutes=$((10#$minutes))
+                seconds=$((10#$seconds))
+
+                total_seconds=$((minutes * 60 + seconds))
+                MIN_total_seconds=$((MIN_total_seconds + total_seconds))
+
+            #Type2:MMSS
+            elif [[ "$MIN" =~ ^([0-9]{4})$ ]]; then
+                minutes=${MIN:0:2}
+                seconds=${MIN:2:2}
+                minutes=$((10#$minutes))
+                seconds=$((10#$seconds))
+
+                total_seconds=$((minutes * 60 + seconds))
+                MIN_total_seconds=$((MIN_total_seconds + total_seconds))
+            fi
+
+            #Percent-calculation needed elements
+            sum[FGM]=$(echo "${sum[FGM]} $FGM" | awk '{print $1 + $2}')
+            sum[FGA]=$(echo "${sum[FGA]} $FGA" | awk '{print $1 + $2}')
+            sum[3PM]=$(echo "${sum[3PM]} $TPM" | awk '{print $1 + $2}')
+            sum[3PA]=$(echo "${sum[3PA]} $TPA" | awk '{print $1 + $2}')
+            sum[FTM]=$(echo "${sum[FTM]} $FTM" | awk '{print $1 + $2}')
+            sum[FTA]=$(echo "${sum[FTA]} $FTA" | awk '{print $1 + $2}')
+
+            FGM_total=$(echo "$FGM_total $FGM" | awk '{print int($1 + $2)}')
+            FGA_total=$(echo "$FGA_total $FGA" | awk '{print int($1 + $2)}')
+            TPM_total=$(echo "$TPM_total $TPM" | awk '{print int($1 + $2)}')
+            TPA_total=$(echo "$TPA_total $TPA" | awk '{print int($1 + $2)}')
+            FTM_total=$(echo "$FTM_total $FTM" | awk '{print int($1 + $2)}')
+            FTA_total=$(echo "$FTA_total $FTA" | awk '{print int($1 + $2)}')
+
+            #Simple elements
+            sum[OREB]=$(echo "${sum[OREB]} $OREB" | awk '{print int($1 + $2)}')
+            sum[REB]=$(echo "${sum[REB]} $REB" | awk '{print int($1 + $2)}')
+            sum[AST]=$(echo "${sum[AST]} $AST" | awk '{print int($1 + $2)}')
+            sum[STL]=$(echo "${sum[STL]} $STL" | awk '{print int($1 + $2)}')
+            sum[BLK]=$(echo "${sum[BLK]} $BLK" | awk '{print int($1 + $2)}')
+            sum[TO]=$(echo "${sum[TO]} $TO" | awk '{print int($1 + $2)}')
+            sum[PF]=$(echo "${sum[PF]} $PF" | awk '{print int($1 + $2)}')
+            sum[PTS]=$(echo "${sum[PTS]} $PTS" | awk '{print int($1 + $2)}')
+            sum[+/-]=$(echo "${sum[+/-]} $P_M" | awk '{print int($1 + $2)}')
+        fi
+    done
+
+    #Outputs
+    for stat in "${DATA[@]}"; do
+        case $stat in
+	    #3 percentage-calculated needed elements
+            "FG%")
+                if [ $FGA_total -gt 0 ]; then
+                    avg=$(echo "$FGM_total $FGA_total" | awk '{printf "%.1f", ($1/$2)*100}')
+                else
+                    avg="0.0"
+                fi
+                ;;
+            "3P%")
+                if [ $TPA_total -gt 0 ]; then
+                    avg=$(echo "$TPM_total $TPA_total" | awk '{printf "%.1f", ($1/$2)*100}')
+                else
+                    avg="0.0"
+                fi
+                ;;
+            "FT%")
+                if [ $FTA_total -gt 0 ]; then
+                    avg=$(echo "$FTM_total $FTA_total" | awk '{printf "%.1f", ($1/$2)*100}')
+                else
+                    avg="0.0"
+                fi
+                ;;
+	    #Time transfer
+            "MIN")
+                if [ $counter -gt 0 ]; then
+                    avg_seconds=$((MIN_total_seconds / counter))
+                    minutes=$((avg_seconds / 60))
+                    seconds=$((avg_seconds % 60))
+                    avg=$(printf "%d:%02d" $minutes $seconds)
+                else
+                    avg="0:00"
+                fi
+                ;;
+	   #Other simple elements
+            *)
+                if [ $counter -gt 0 ] && [[ -n "${sum[$stat]}" ]]; then
+                    avg=$(echo "${sum[$stat]} $counter" | awk '{printf "%.1f", $1/$2}')
+                else
+                    avg="0.0"
+                fi
+                ;;
+        esac
+        
+        echo "$stat $avg"
+    done
+done
